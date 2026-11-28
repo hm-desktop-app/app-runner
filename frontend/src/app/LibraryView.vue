@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import Icon from '../Icon.vue';
-import { computed } from 'vue';
+import { computed, onUnmounted } from 'vue';
 import { categoryOf, relativeTime, statusOf } from '../state';
 import type { App, SortMode } from '../state';
-import { openCreate, openEdit } from '../sheet/state';
+import { openCreate, openEdit, state as sheetState } from '../sheet/state';
 import { statusName } from '../ui';
 import Tile from '../Tile.vue';
 import { launch, openDirectory, setSort } from './actions';
@@ -63,13 +63,24 @@ function dropNewCategory(event: DragEvent): void {
 function onSortChange(event: Event): void {
     setSort((event.target as HTMLSelectElement).value as SortMode);
 }
+/* Single click selects and opens the detail dock; the delay lets a double
+   click cancel it so double-click-to-run still works. */
+let rowClickTimer = 0;
 function onRowClick(id: string): void {
     selectApp(id);
+    window.clearTimeout(rowClickTimer);
+    rowClickTimer = window.setTimeout(() => {
+        rowClickTimer = 0;
+        if (sheetState.open === null) openEdit(id);
+    }, 220);
 }
 function rowDoubleClick(id: string): void {
+    window.clearTimeout(rowClickTimer);
+    rowClickTimer = 0;
     selectApp(id);
     void launch(id);
 }
+onUnmounted(() => window.clearTimeout(rowClickTimer));
 function openGroup(event: Event, name: string): void {
     event.preventDefault();
     openGroupEditor(name);

@@ -55,6 +55,15 @@ async function main() {
   await page.goto('http://127.0.0.1:' + port);
 
   const row = title => page.locator('#lib-table tr[data-id]').filter({hasText:title});
+  /* A single app click opens the detail dock; cases that only need the selection close it again. */
+  const selectOnly = async locator => {
+   if (await page.locator('#sheet-layer.open').count()) await page.keyboard.press('Escape');
+   await page.locator('#sheet-layer.open').waitFor({state:'hidden'}).catch(() => {});
+   await locator.locator('.cell-app').click();
+   await page.waitForTimeout(260);
+   if (await page.locator('#sheet-layer.open').count()) await page.keyboard.press('Escape');
+   await page.locator('#sheet-layer.open').waitFor({state:'hidden'}).catch(() => {});
+  };
   const filterItem = key => page.locator('#lib-filters [data-filter="' + key + '"]');
   const inCommand = async () => await page.evaluate(() => document.querySelector('#cmd-view').classList.contains('is-active'));
   const runCommand = async name => {
@@ -174,27 +183,26 @@ async function main() {
   await page.waitForFunction(() => document.querySelectorAll('#lib-table tr[data-id]').length === 22);
 
   const alphaRow = row('Alpha Editor');
-  await alphaRow.click();
+  await selectOnly(alphaRow);
   await page.waitForFunction(() => document.querySelector('#lib-selection').classList.contains('has'));
   assert.equal(await page.locator('.sel-name').textContent(),'Alpha Editor');
   await page.locator('#lib-sort').selectOption('name');
   await page.waitForFunction(() => document.querySelectorAll('#lib-table tr[data-id]')[0]?.textContent.includes('Alpha Editor'));
   await page.evaluate(() => {globalThis.__rowBefore = document.querySelectorAll('#lib-table tr[data-id]')[0];});
-  await page.locator('#lib-table tr[data-id]').nth(3).click();
+  await selectOnly(page.locator('#lib-table tr[data-id]').nth(3));
   assert.equal(await page.evaluate(() => document.querySelectorAll('#lib-table tr[data-id]')[0] === globalThis.__rowBefore),true,'selection rebuilt table rows');
   assert.equal(await page.locator('.sel-name').textContent(),'Z List 02');
   await page.locator('#lib-sort').selectOption('recent');
 
   /* tiles decode real icons and fall back to monograms */
-  await alphaRow.click();
+  await selectOnly(alphaRow);
   await page.locator('#lib-table .tile.loaded').first().waitFor();
   assert.equal(await alphaRow.locator('.tile-icon').evaluate(image => image.naturalWidth > 0),true,'ICO did not decode');
-  await row('Beta Terminal').click();
+  await selectOnly(row('Beta Terminal'));
   await page.waitForFunction(() => document.querySelectorAll('#lib-table .tile.loaded').length === 1,undefined,'broken icon was not hidden');
 
-  /* edit sheet saves to disk and keeps the table in sync */
+  /* a single row click opens the edit sheet; saving keeps the table in sync */
   await alphaRow.click();
-  await row('Alpha Editor').locator('[data-act=edit]').click();
   await page.locator('#sheet-layer.open').waitFor();
   assert.equal(await page.locator('#sheet-title').textContent(),'编辑应用');
   await page.locator('#edit-title').fill('Alpha Changed');
@@ -391,7 +399,7 @@ async function main() {
 
   /* refresh keeps the current selection and the table */
   await filterItem('all').click();
-  await row('Alpha Changed').click();
+  await selectOnly(row('Alpha Changed'));
   await page.keyboard.press('F5');
   await page.waitForFunction(() => !document.querySelector('#activity').matches(':popover-open') && document.querySelectorAll('#lib-table tr[data-id]').length === 23);
   await page.waitForFunction(() => document.querySelectorAll('#lib-table tr[data-id]').length === 23);
@@ -420,7 +428,7 @@ async function main() {
 
   /* keyboard entry points and the library round trip */
   await openLibrary();
-  await page.locator('body').click({position:{x:600,y:400}});
+  await page.locator('.lib-title h2').click();
   await page.keyboard.press('Control+k');
   assert.equal(await page.evaluate(() => document.activeElement?.id),'lib-search','Ctrl K did not focus the search');
   await page.locator('#lib-search').fill('alpha');
@@ -433,12 +441,13 @@ async function main() {
   await page.locator('#cmd-view.is-active').waitFor();
   await page.waitForFunction(() => document.activeElement?.id === 'cmd-search',undefined,{timeout:3000});
   await openLibrary();
-  await page.locator('#lib-table tr[data-id]').first().click();
+  await selectOnly(page.locator('#lib-table tr[data-id]').first());
   await page.keyboard.press('ArrowDown');
   const selectedRow = await page.evaluate(() => document.querySelector('#lib-table tr.selected')?.dataset.id);
   assert.ok(selectedRow,'arrow keys did not move the library selection');
   await page.locator('#lib-search').focus();
-  await page.locator('#lib-table tr[data-id]').nth(2).click();
+  await selectOnly(page.locator('#lib-table tr[data-id]').nth(2));
+  await page.locator('.lib-title h2').click();
   await page.keyboard.press('e');
   await page.locator('#sheet-layer.open').waitFor();
   await page.keyboard.press('Escape');
