@@ -3,9 +3,9 @@ import * as API from '../../bindings/app-runner/launcherservice';
 import * as sheet from '../sheet/state';
 import { launch, refresh } from './actions';
 import { commandItems, execute, moveCommandSelection } from './commands';
-import { openCategoryDialog, openUpdateDialog, sheetContext } from './dialogs';
+import { sheetContext } from './dialogs';
 import { goBack, moveLibrarySelection } from './library';
-import { clearSearch, dialogOpen, focusSearch, hideWindow, loadPreferences, overlays, setTheme, shell } from './shell';
+import { clearSearch, dialogOpen, focusSearch, hideWindow, loadPreferences, overlays, setMode, setTheme, shell } from './shell';
 
 let blurTimer = 0;
 
@@ -68,6 +68,25 @@ function onKeyDown(event: KeyboardEvent): void {
         return;
     }
     if (shell.mode === 'command') {
+        if (!typing && !modifier && !event.altKey) {
+            /* 命令中心行尾提示的按键必须真的有效，且优先于“把字符追加到搜索词”。 */
+            const letter = event.key.toLowerCase();
+            if (letter === 'n') {
+                event.preventDefault();
+                sheet.openCreate();
+                return;
+            }
+            if (letter === 'l') {
+                event.preventDefault();
+                setMode('library');
+                return;
+            }
+            if (event.key === ',') {
+                event.preventDefault();
+                sheet.openSettings();
+                return;
+            }
+        }
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             if (typing && target.id !== 'cmd-search') return;
             event.preventDefault();
@@ -134,5 +153,3 @@ export function start(): void {
     });
     void refresh().then(() => focusSearch());
 }
-
-export { openCategoryDialog, openUpdateDialog };

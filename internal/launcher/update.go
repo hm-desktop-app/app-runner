@@ -504,7 +504,12 @@ func (p *packageFiles) stripWrapper() *packageFiles {
 	}
 	result := &packageFiles{close: p.close}
 	for _, relative := range p.dirs {
-		if trimmed, err := safeRelative(strings.TrimPrefix(filepath.ToSlash(relative), first+"/")); err == nil {
+		slashed := filepath.ToSlash(relative)
+		if slashed == first {
+			// 封套目录自身的条目去掉封套后没有对应路径，保留会留下空目录。
+			continue
+		}
+		if trimmed, err := safeRelative(strings.TrimPrefix(slashed, first+"/")); err == nil {
 			result.dirs = append(result.dirs, trimmed)
 		}
 	}
@@ -529,8 +534,15 @@ func (p *packageFiles) install(content string, emit func(string, int, int)) erro
 	total := len(p.files)
 	for index, file := range p.files {
 		target := filepath.Join(content, file.relative)
-		if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
-			return errors.New("不能覆盖目录或链接：" + target)
+		if info, err := os.Lstat(target); err == nil {
+			if !info.Mode().IsRegular() {
+				return errors.New("不能覆盖目录或链接：" + target)
+			}
+			// Windows 的只读属性会让 O_WRONLY 打开失败；覆盖前先解除只读，
+			// 与 copyFile 保持一致，避免更新在写入一部分文件后中断。
+			if err := os.Chmod(target, 0600); err != nil {
+				return err
+			}
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 			return err

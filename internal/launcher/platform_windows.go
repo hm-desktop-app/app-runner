@@ -100,8 +100,6 @@ func Launch(a App) error {
 	return nil
 }
 
-func quietCommand(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
-
 func ShowStartupError(message string) {
 	text, _ := windows.UTF16PtrFromString(message)
 	title, _ := windows.UTF16PtrFromString("App Runner - 无法启动")
@@ -130,11 +128,17 @@ func finalPath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	result := windows.UTF16ToString(buffer[:count])
-	if len(result) >= 4 && strings.HasPrefix(result, `\\?\`) {
-		result = result[4:]
+	return stripLongPathPrefix(windows.UTF16ToString(buffer[:count])), nil
+}
+
+// stripLongPathPrefix restores the plain form of a path returned by
+// GetFinalPathNameByHandle. UNC paths come back as `\\?\UNC\server\share` and
+// must keep their leading double backslash when the prefix is removed.
+func stripLongPathPrefix(path string) string {
+	if strings.HasPrefix(path, `\\?\UNC\`) {
+		return `\\` + strings.TrimPrefix(path, `\\?\UNC\`)
 	}
-	return result, nil
+	return strings.TrimPrefix(path, `\\?\`)
 }
 
 func fileVersion(path string) string {

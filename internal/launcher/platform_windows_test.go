@@ -123,3 +123,17 @@ func TestScanRecordsContentModificationTime(t *testing.T) {
 		t.Fatalf("scan lost content modification time: %+v", apps)
 	}
 }
+
+func TestStripLongPathPrefix(t *testing.T) {
+	cases := map[string]string{
+		`\\?\C:\Apps\tool.exe`:         `C:\Apps\tool.exe`,
+		`\\?\UNC\server\share\Apps`:    `\\server\share\Apps`,
+		`C:\Apps\tool.exe`:             `C:\Apps\tool.exe`,
+		`\\server\share\Apps\tool.exe`: `\\server\share\Apps\tool.exe`,
+	}
+	for input, want := range cases {
+		if got := stripLongPathPrefix(input); got != want {
+			t.Fatalf("stripLongPathPrefix(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

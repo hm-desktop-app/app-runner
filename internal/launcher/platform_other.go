@@ -53,7 +53,6 @@ func Launch(a App) error {
 	go cmd.Wait()
 	return nil
 }
-func quietCommand(cmd *exec.Cmd)            {}
 func fileVersion(path string) string        { return "" }
 func finalPath(path string) (string, error) { return filepath.EvalSymlinks(path) }
 func ShowStartupError(message string)       {}

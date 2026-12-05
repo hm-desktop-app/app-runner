@@ -455,6 +455,49 @@ async function main() {
   await page.locator('#lib-back').click();
   await page.locator('#cmd-view.is-active').waitFor();
 
+  /* a plain click must not leave a drag source behind for later external drops */
+  await openLibrary();
+  await page.locator('#lib-search').fill('');
+  await selectOnly(row('Alpha Changed'));
+  await page.evaluate(() => {
+   const target = document.querySelector('#new-category');
+   const transfer = new DataTransfer();
+   transfer.items.add(new File(['note'],'note.txt',{type:'text/plain'}));
+   for (const type of ['dragover','drop']) target.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer}));
+  });
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#category-dialog[open]')),false,'an external drop reused the previous click as a drag source');
+
+  /* leaving the library during the click delay must not open the dock afterwards */
+  await page.evaluate(() => {
+   const cell = document.querySelector('#lib-table tr[data-id] .cell-app');
+   cell.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+   cell.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  });
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#sheet-layer.open').count(),0,'the edit dock opened after leaving the library');
+  await page.locator('#cmd-view.is-active').waitFor();
+
+  /* the shortcut hints shown on command rows are real keys */
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('l');
+  await page.locator('#lib-view.is-active').waitFor();
+  await page.locator('#lib-back').click();
+  await page.locator('#cmd-view.is-active').waitFor();
+  await page.keyboard.press('n');
+  await page.locator('#sheet-layer.open').waitFor();
+  assert.equal(await page.locator('#sheet-title').textContent(),'新建应用','the N hint did not open the create sheet');
+  await page.keyboard.press('Escape');
+  await page.locator('#sheet-layer.open').waitFor({state:'hidden'});
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press(',');
+  await page.locator('#sheet-layer.open').waitFor();
+  assert.equal(await page.locator('#sheet-title').textContent(),'设置','the comma hint did not open the settings sheet');
+  await page.keyboard.press('Escape');
+  await page.locator('#sheet-layer.open').waitFor({state:'hidden'});
+  await page.locator('#cmd-search').focus();
+  await page.locator('#cmd-search').focus();
+
   const unexpected = errors.filter(message => !/app-icons|Failed to load resource/.test(message));
   assert.deepEqual(unexpected,[],'unexpected console errors: ' + JSON.stringify(unexpected));
   assert.ok(missing.length <= 2,'broken icons were requested ' + missing.length + ' times instead of once');

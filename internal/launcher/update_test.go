@@ -287,3 +287,86 @@ func TestScanReclaimsInterruptedUpdateBackup(t *testing.T) {
 	scan(t, s)
 	absent(t, stale)
 }
+
+// 覆盖更新要替换只读文件：Windows 的只读属性会让 O_WRONLY 打开失败。
+func TestUpdateOverlayReplacesReadOnlyFile(t *testing.T) {
+	root := t.TempDir()
+	dir := fixture(t, root, "app", "title='App'\nupdater=['UNPKG']")
+	target := filepath.Join(dir, "content", "app.exe")
+	if err := os.Chmod(target, 0444); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(target, 0644)
+	packagePath := filepath.Join(root, "update.zip")
+	zipPackage(t, packagePath, map[string]string{"app.exe": "replaced"})
+	s := NewStore(root)
+	a := scan(t, s).Apps[0]
+	result, err := s.Update(a.UUID, packagePath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read(t, target) != "replaced" {
+		t.Fatal("read-only file was not replaced")
+	}
+	if read(t, filepath.Join(result.Backup, "app.exe")) != "original" {
+		t.Fatal("read-only file was not backed up")
+	}
+}
+
+// RMC 是替换阶段而非独立步骤：写在 UNPKG 之后会清空刚安装的内容。
+func TestUpdateRejectsClearAfterInstall(t *testing.T) {
+	if err := ValidateUpdater([]string{"UNPKG", "RMC"}); err == nil {
+		t.Fatal("RMC after UNPKG accepted")
+	}
+	root := t.TempDir()
+	dir := fixture(t, root, "app", "title='App'\nupdater=['UNPKG','RMC']")
+	packagePath := filepath.Join(root, "update.zip")
+	zipPackage(t, packagePath, map[string]string{"app.exe": "new"})
+	s := NewStore(root)
+	a := scan(t, s).Apps[0]
+	if _, err := s.Update(a.UUID, packagePath, nil); err == nil {
+		t.Fatal("updater that clears the fresh install accepted")
+	}
+	if read(t, filepath.Join(dir, "content", "app.exe")) != "original" {
+		t.Fatal("rejected updater modified content")
+	}
+}
+
+// 压缩包显式记录封套目录时，去掉封套后不能在 content 里留下空目录。
+func TestUpdateDropsWrapperDirectoryEntry(t *testing.T) {
+	root := t.TempDir()
+	dir := fixture(t, root, "app", "title='App'\nupdater=['RMC','UNPKG']")
+	packagePath := filepath.Join(root, "update.zip")
+	file, err := os.Create(packagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := zip.NewWriter(file)
+	header := &zip.FileHeader{Name: "Release"}
+	header.SetMode(os.ModeDir | 0755)
+	if _, err = writer.CreateHeader(header); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := writer.Create("Release/app.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = entry.Write([]byte("new entry")); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := NewStore(root)
+	a := scan(t, s).Apps[0]
+	if _, err = s.Update(a.UUID, packagePath, nil); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, filepath.Join(dir, "content", "app.exe")) != "new entry" {
+		t.Fatal("wrapped package not installed")
+	}
+	absent(t, filepath.Join(dir, "content", "Release"))
+}

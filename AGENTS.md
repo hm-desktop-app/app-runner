@@ -11,11 +11,15 @@ App Runner 是 Go + Wails v3 的 Windows 桌面启动器，前端为 TypeScript 
 改动后至少执行：
 
 ```powershell
-go test ./...
-go vet ./...
+go test . ./internal/...
+go vet . ./internal/...
 npm --prefix frontend test
 npm --prefix frontend run check
+npm --prefix frontend run lint
+npm --prefix frontend run format:check
 ```
+
+Go 命令限定在模块自身包：前端依赖存在时 `./...` 会扫到 `frontend/node_modules` 里的无关 Go 包。
 
 涉及界面的改动，再跑浏览器集成测试（真实 Go 服务 + Playwright，Windows 使用已安装的 Edge）：
 
@@ -25,18 +29,19 @@ $env:NODE_PATH = (Join-Path $PWD "frontend\node_modules")
 node scripts/ui-test.cjs
 ```
 
-这些测试目前只在本地执行，CI 只做构建、`go vet`、Go 测试与前端单测。原生窗口行为用
+这些测试目前只在本地执行；CI 执行 `go vet`、Go 测试、ESLint、Prettier、前端单测与 Vite 生产构建。原生窗口行为用
 `powershell -File scripts/native-test.ps1` 验证。
 
 ## 发版
 
 1. 同步版本号：`build/config.yml` 的 `info.version`，以及 `build/windows/info.json` 的
-   `file_version` 与 `ProductVersion`，统一改为 `X.Y.Z`（不带 `v`）。
-2. 提交后打 annotated tag：`git tag -a vX.Y.Z -m "App Runner vX.Y.Z"`。
-3. 推送分支与 tag：`git push && git push local`，再 `git push origin vX.Y.Z && git push local vX.Y.Z`。
+   `file_version` 与 `ProductVersion` 使用日期式 `YYYY.MM.DD-N`（不带 `v`，如 `2026.11.18-2`；
+   `file_version` 用点号分段 `YYYY.MM.DD.N`，Windows 版本资源要求）。
+2. 提交后打 annotated tag：`git tag -a vYYYY.MM.DD-N -m "App Runner vYYYY.MM.DD-N"`。
+3. 推送分支与 tag：`git push && git push local`，再 `git push origin vYYYY.MM.DD-N && git push local vYYYY.MM.DD-N`。
 4. CI 在 tag 上构建并自动创建 GitHub Release，资产命名为 `app-runner-windows-amd64.exe`；
    文件名不带版本号，版本以 tag 为准。
-5. 用 `gh release view vX.Y.Z` 确认资产已上传且大小正常。
+5. 用 `gh release view vYYYY.MM.DD-N` 确认资产已上传且大小正常。
 
 ## 部署本机 live
 

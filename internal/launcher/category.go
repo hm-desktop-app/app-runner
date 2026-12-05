@@ -30,12 +30,20 @@ func validateCategory(category string) error {
 
 // Patch just the top-level value, preserving comments, notes and unknown fields.
 func patchCategory(raw []byte, category string) ([]byte, error) {
+	return patchTopLevelString(raw, "category", category)
+}
+
+// patchTopLevelString replaces one top-level string key while leaving every
+// other byte alone. A missing key is prepended so it stays outside any table;
+// the parser picks the target, so nested keys and same-named text in multiline
+// strings are never rewritten.
+func patchTopLevelString(raw []byte, key, value string) ([]byte, error) {
 	text := bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
-	encoded, err := toml.Marshal(map[string]string{"category": category})
+	encoded, err := toml.Marshal(map[string]string{key: value})
 	if err != nil {
 		return nil, err
 	}
-	value := bytes.TrimSpace(encoded[bytes.IndexByte(encoded, '=')+1:])
+	encodedValue := bytes.TrimSpace(encoded[bytes.IndexByte(encoded, '=')+1:])
 	parser := unstable.Parser{}
 	parser.Reset(text)
 	for parser.NextExpression() {
@@ -47,14 +55,14 @@ func patchCategory(raw []byte, category string) ([]byte, error) {
 			continue
 		}
 		keys := node.Key()
-		if !keys.Next() || string(keys.Node().Data) != "category" || keys.Next() {
+		if !keys.Next() || string(keys.Node().Data) != key || keys.Next() {
 			continue
 		}
 		region := node.Value().Raw
 		start := len(raw) - len(text) + int(region.Offset)
 		end := start + int(region.Length)
 		result := append([]byte{}, raw[:start]...)
-		result = append(result, value...)
+		result = append(result, encodedValue...)
 		return append(result, raw[end:]...), nil
 	}
 	if err := parser.Error(); err != nil {
@@ -66,8 +74,8 @@ func patchCategory(raw []byte, category string) ([]byte, error) {
 	}
 	prefix := raw[:len(raw)-len(text)]
 	result := append([]byte{}, prefix...)
-	result = append(result, []byte("category = ")...)
-	result = append(result, value...)
+	result = append(result, []byte(key+" = ")...)
+	result = append(result, encodedValue...)
 	result = append(result, []byte(newline)...)
 	return append(result, text...), nil
 }

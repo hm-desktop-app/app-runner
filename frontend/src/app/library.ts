@@ -72,7 +72,8 @@ export function endDrag(): void {
     drag.over = '';
 }
 function dragKey(event: DragEvent): string {
-    return drag.appID || event.dataTransfer?.getData('text/plain') || '';
+    // 以拖拽数据为准：没有 dragstart 的外部拖放不能沿用上一次的内部拖拽状态。
+    return event.dataTransfer?.getData('text/plain') || drag.appID || '';
 }
 export function dragOverCategory(event: DragEvent, key: string): void {
     if (!drag.appID) return;
@@ -84,13 +85,15 @@ export function dragLeaveCategory(key: string): void {
 }
 export async function dropOnCategory(event: DragEvent, name: string): Promise<void> {
     event.preventDefault();
-    drag.over = '';
     const id = dragKey(event);
+    drag.appID = '';
+    drag.over = '';
     if (id) await changeCategory(id, name);
 }
 export async function dropOnNewCategory(event: DragEvent): Promise<void> {
     event.preventDefault();
-    drag.over = '';
     const id = dragKey(event);
+    drag.appID = '';
+    drag.over = '';
     if (id) openCategoryDialog(id);
 }

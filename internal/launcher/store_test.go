@@ -256,3 +256,28 @@ func TestReadOnlyProfileAndRepair(t *testing.T) {
 		t.Fatal("repair failed")
 	}
 }
+
+// 顶层时间戳必须写进顶层；嵌套表里的同名字段与注释都要原样保留。
+func TestSetProfileValueKeepsNestedTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.toml")
+	write(t, path, "# keep me\n[nested]\nlast_update_at = \"old\"\ntitle = 'x'\n")
+	const stamp = "2026-12-05T12:00:00+08:00"
+	if err := setProfileValue(path, "last_update_at", stamp); err != nil {
+		t.Fatal(err)
+	}
+	text := read(t, path)
+	first, _, _ := strings.Cut(text, "\n")
+	if !strings.HasPrefix(first, "last_update_at = ") || !strings.Contains(first, stamp) {
+		t.Fatalf("top-level key not written: %q", text)
+	}
+	if !strings.Contains(text, "# keep me") || !strings.Contains(text, "last_update_at = \"old\"") {
+		t.Fatalf("patch damaged the document: %q", text)
+	}
+	var decoded map[string]any
+	if err := toml.Unmarshal([]byte(text), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded["last_update_at"] != stamp {
+		t.Fatalf("top-level value = %v", decoded["last_update_at"])
+	}
+}

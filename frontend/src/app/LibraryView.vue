@@ -38,11 +38,6 @@ function bindSearch(element: unknown): void {
 function typeText(app: App): string {
     return (app.type === 'GUI' ? '图形应用' : app.type === 'CLI' ? '命令行应用' : '待配置') + (app.version ? ' · ' + app.version : '');
 }
-function rowMouseDown(event: MouseEvent, id: string): void {
-    const target = event.target as HTMLElement;
-    if (target.closest('.row-actions')) return;
-    startDrag(id);
-}
 function dragStart(event: DragEvent, id: string): void {
     startDrag(id);
     event.dataTransfer?.setData('text/plain', id);
@@ -71,7 +66,8 @@ function onRowClick(id: string): void {
     window.clearTimeout(rowClickTimer);
     rowClickTimer = window.setTimeout(() => {
         rowClickTimer = 0;
-        if (sheetState.open === null) openEdit(id);
+        // 计时期间可能已经返回命令中心；离开应用库后不能再打开面板。
+        if (shell.mode === 'library' && sheetState.open === null) openEdit(id);
     }, 220);
 }
 function rowDoubleClick(id: string): void {
@@ -196,7 +192,6 @@ function openGroup(event: Event, name: string): void {
                                     :data-id="app.uuid"
                                     draggable="true"
                                     :class="{ selected: app.uuid === shell.librarySelected }"
-                                    @mousedown="rowMouseDown($event, app.uuid)"
                                     @dragstart="dragStart($event, app.uuid)"
                                     @dragend="endDrag"
                                     @click="onRowClick(app.uuid)"

@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,10 +67,16 @@ func (s *Store) Preload() {
 		return
 	}
 	s.preloaded.Store(&snapshot)
+	// 真实扫描可能在本函数返回前完成，快照随之过期；撤掉它，避免下一次
+	// 刷新直接拿到启动期的数据（只在快照仍是本次写入时才清除）。
+	if s.scanned.Load() {
+		s.preloaded.CompareAndSwap(&snapshot, nil)
+	}
 }
 
 func (s *Store) Scan() (Snapshot, error) {
-	if ready := s.preloaded.Swap(nil); ready != nil {
+	ready := s.preloaded.Swap(nil)
+	if ready != nil && !s.scanned.Load() {
 		s.scanned.Store(true)
 		return *ready, nil
 	}
@@ -267,30 +274,20 @@ func setProfileValue(path, key, value string) error {
 	if err != nil {
 		return err
 	}
-	bom := ""
-	text := string(raw)
-	if strings.HasPrefix(text, "\ufeff") {
-		bom = "\ufeff"
-		text = strings.TrimPrefix(text, "\ufeff")
+	patched, err := patchTopLevelString(raw, key, value)
+	if err != nil {
+		return err
 	}
-	line := key + " = " + strconv.Quote(value)
-	pattern := regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(key) + `[ \t]*=`)
-	if loc := pattern.FindStringIndex(text); loc != nil {
-		end := strings.IndexByte(text[loc[1]:], '\n')
-		if end < 0 {
-			end = len(text)
-		} else {
-			end += loc[1]
-		}
-		text = text[:loc[0]] + line + text[end:]
-	} else {
-		newline := "\n"
-		if strings.Contains(text, "\r\n") {
-			newline = "\r\n"
-		}
-		text = line + newline + text
+	// 重新解析确认顶级键确实等于目标值：嵌套表里的同名字段或多行字符串不能
+	// 让替换落到别处，写坏的文件在这里失败，而不是静默丢掉更新时间。
+	var decoded map[string]any
+	if err = toml.Unmarshal(bytes.TrimPrefix(patched, []byte("\xef\xbb\xbf")), &decoded); err != nil {
+		return err
 	}
-	return atomicWrite(path, []byte(bom+text))
+	if decoded[key] != value {
+		return errors.New("无法安全写入 " + key + " 字段")
+	}
+	return atomicWrite(path, patched)
 }
 
 func (s *Store) Get(id string) (App, error) {

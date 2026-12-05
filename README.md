@@ -82,7 +82,7 @@ url = "https://example.com"
 
 窗口尺寸、无边框、热键 `Ctrl+Alt+Space` 和关闭隐藏到托盘均为固定行为，不提供配置项。删除 `%APPDATA%\app-runner.exe` 只会重置主题、运行后隐藏和空分类，不影响应用库。
 
-应用库中的临时文件：`.app-runner-new-*` 是新建应用的暂存目录，取消、正常退出或下次启动时清理；`.content-source-*`、`.content-unpack-*`、`.content-backup-*` 是更新时复制来源、解包与备份的暂存目录，操作结束后删除；`.app-runner-*` 是原子写入配置时的临时文件；`content.bak` 是保留的上一版本备份，可在界面删除。
+应用库中的临时文件：`.app-runner-new-*` 是新建应用的暂存目录，`.content-backup-*` 是覆盖更新备份的暂存目录，`.app-runner-*` 是原子写入配置时的临时文件；取消、正常退出或下次启动时清理。`content.bak` 是保留的上一版本备份，可在界面删除；`.content-source-*`、`.content-unpack-*` 只可能来自旧版本，扫描时清理。
 
 ## 操作
 
@@ -92,8 +92,10 @@ url = "https://example.com"
 | ↑ / ↓ | 在命令中心或应用库中移动选择 |
 | Enter | 启动选中应用或执行选中命令 |
 | Esc | 清空搜索；命令中心再按隐藏窗口，应用库再按返回命令中心 |
+| 单击 | 打开编辑面板；第二次点击在 220 ms 内到达时改为启动应用 |
 | 双击 | 启动应用 |
 | `E` | 编辑选中应用 |
+| `N` / `L` / `,` | 命令中心：新建应用 / 打开应用库 / 设置 |
 | `F5` | 重新扫描应用库 |
 | 窗口重新激活 | 清空命令中心的搜索词并聚焦搜索框 |
 | `Ctrl+F` / `Ctrl+K` | 聚焦搜索框 |
@@ -122,14 +124,16 @@ url = "https://example.com"
 ## 验证
 
 ```powershell
-go test ./...
-go vet ./...
+go test . ./internal/...
+go vet . ./internal/...
 npm --prefix frontend run lint
 npm --prefix frontend run format:check
 npm --prefix frontend test
 npm --prefix frontend run check
 wails3 build
 ```
+
+Go 命令限定在模块自身包：前端依赖存在时 `./...` 会扫到 `frontend/node_modules` 里的无关 Go 包。
 
 Go 测试覆盖扫描容错、暂存回收、UUID、只读配置、保存、最近使用、入口、更新时间、备份、PIN 边界、ZIP / 7z 和失败保留；前端测试覆盖筛选排序、关键字与拼音搜索、时间边界、草稿隔离与更新参数校验。前端代码由 ESLint（JavaScript、TypeScript 与 Vue 规则）和 Prettier 统一检查，配置位于 `frontend/eslint.config.js` 与 `frontend/.prettierrc.json`；`npm run check` 使用 `vue-tsc` 检查脚本与模板表达式的类型。
 

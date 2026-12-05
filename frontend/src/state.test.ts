@@ -5,7 +5,6 @@ import {
     profileOf,
     validation,
     groupApps,
-    suggestedAppName,
     statusOf,
     relativeTime,
     recentApps,
@@ -89,11 +88,6 @@ test('groups categories without losing ordering and searches notes', () => {
     assert.equal(apps[0].description, '诊断日志');
     draft.category = 'bad\ncategory';
     assert.match(validation(draft), /分类/);
-});
-
-test('archive names suggest lower case and hyphens', () => {
-    assert.equal(suggestedAppName('C:\\Downloads\\MY App Build.ZIP'), 'my-app-build');
-    assert.equal(suggestedAppName('D:\\Apps\\Another   Pack.7Z'), 'another-pack');
 });
 
 test('status reports broken config before missing entry', () => {

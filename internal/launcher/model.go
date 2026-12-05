@@ -108,6 +108,7 @@ func Validate(p Profile) error {
 }
 
 func ValidateUpdater(commands []string) error {
+	installed := false
 	for _, command := range commands {
 		action, param, has := strings.Cut(command, ":")
 		action = strings.TrimSpace(action)
@@ -119,10 +120,19 @@ func ValidateUpdater(commands []string) error {
 			if _, err := safeRelative(strings.TrimSpace(param)); err != nil {
 				return err
 			}
-		case "RMC", "UNPKG":
+		case "RMC":
 			if has {
 				return errors.New(action + " 不接受参数")
 			}
+			// RMC 是替换阶段的一部分：写在解包之后会把刚安装的内容清空。
+			if installed {
+				return errors.New("RMC 必须写在 UNPKG 之前")
+			}
+		case "UNPKG":
+			if has {
+				return errors.New(action + " 不接受参数")
+			}
+			installed = true
 		default:
 			return errors.New("未知更新操作：" + action)
 		}

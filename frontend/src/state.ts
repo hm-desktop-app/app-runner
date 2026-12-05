@@ -145,16 +145,6 @@ export interface NewAppInfo {
     target: string;
     entries: string[];
 }
-export function suggestedAppName(source: string): string {
-    return source
-        .trim()
-        .replace(/[\\/]+$/, '')
-        .split(/[\\/]/)
-        .at(-1)!
-        .replace(/\.(zip|7z)$/i, '')
-        .toLocaleLowerCase()
-        .replace(/\s+/g, '-');
-}
 
 /** 应用在列表里显示的状态；'broken' 表示原配置读不出来，'unset' 表示类型还没选。 */
 export type AppStatus = 'ok' | 'missing' | 'broken' | 'unset';

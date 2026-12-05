@@ -19,3 +19,16 @@ func TestPreloadFeedsFirstScanOnce(t *testing.T) {
 		t.Fatalf("preloaded snapshot reused twice: %+v", second)
 	}
 }
+
+// 真实扫描已经完成时，残留的预热快照必须被忽略，否则刷新会读到启动期数据。
+func TestScanIgnoresExpiredPreload(t *testing.T) {
+	root := t.TempDir()
+	fixture(t, root, "first", "title = 'First'")
+	s := NewStore(root)
+	stale := Snapshot{Library: root, Apps: []App{}, Warnings: []string{}}
+	s.scanned.Store(true)
+	s.preloaded.Store(&stale)
+	if got := scan(t, s); len(got.Apps) != 1 || got.Apps[0].Title != "First" {
+		t.Fatalf("expired preload reused: %+v", got)
+	}
+}
